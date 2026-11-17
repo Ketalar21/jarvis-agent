@@ -9,8 +9,8 @@ Every step is streamed as an event, so the CLI and the web UI can show what the 
 |---|---|---|
 | 0 | Repo, config, FastAPI, docker-compose | done (Docker not installed yet) |
 | 1 | Agent loop + 3 tools (web_search, fetch_url, python_exec) | **done, 7 tests passing** |
-| 2 | Web UI with live steps | next |
-| 3 | Long-term memory (Postgres + pgvector) | |
+| 2 | Web UI with live steps, LaTeX | done |
+| 3 | Long-term memory (SQLite + local embeddings; Postgres + pgvector later) | **done, 17 tests passing** |
 | 4 | MCP tool servers, Playwright browser, Docker sandbox | |
 | 5 | Deep Research (parallel sub-agents, citations) | |
 | 6 | Pulse (daily brief) | |
@@ -27,6 +27,8 @@ jarvis/
   llm/fake.py           scripted model for tests
   tools/base.py         Tool = schema + timeout + permission level; input validation
   tools/builtin.py      web_search, fetch_url, python_exec
+  tools/memory_tools.py remember, recall, forget
+  memory.py             SQLite: memories (+ nomic-embed-text vectors, keyword fallback) and saved conversations
   server.py             FastAPI: POST /chat streams events (SSE)
   cli.py                terminal client
 ```

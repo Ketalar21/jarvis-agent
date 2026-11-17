@@ -7,7 +7,9 @@ from .agent import Agent
 from .config import settings
 from .llm import make_llm
 from .llm.base import ToolCall
+from .memory import MemoryStore, ollama_embedder
 from .tools import ToolRegistry, default_tools
+from .tools.memory_tools import memory_tools
 
 DIM, CYAN, GREEN, RED, RESET = "\033[2m", "\033[36m", "\033[32m", "\033[31m", "\033[0m"
 
@@ -20,7 +22,9 @@ async def ask_approval(call: ToolCall) -> bool:
 async def run_once(agent: Agent, msg: str) -> None:
     async for ev in agent.run(msg):
         d = ev.data
-        if ev.type == "step":
+        if ev.type == "memory":
+            print(f"{DIM}  memories: {', '.join('#%d' % m['id'] for m in d['items'])}{RESET}")
+        elif ev.type == "step":
             print(f"{DIM}· step {d['step']}{RESET}")
         elif ev.type == "thinking":
             print(f"{DIM}  thinking: {d['text'][:400]}{RESET}")
@@ -40,9 +44,10 @@ async def run_once(agent: Agent, msg: str) -> None:
 def main() -> None:
     if sys.platform == "win32":
         sys.stdout.reconfigure(encoding="utf-8")
+    store = MemoryStore(settings.db_path, ollama_embedder(settings.ollama_url, settings.embed_model))
     agent = Agent(
-        make_llm(settings), ToolRegistry(default_tools(settings.workspace)),
-        max_steps=settings.max_steps, approver=ask_approval,
+        make_llm(settings), ToolRegistry(default_tools(settings.workspace) + memory_tools(store)),
+        max_steps=settings.max_steps, approver=ask_approval, memory=store,
     )
     if len(sys.argv) > 1:
         asyncio.run(run_once(agent, " ".join(sys.argv[1:])))

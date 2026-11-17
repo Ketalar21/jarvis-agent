@@ -242,6 +242,14 @@ async function run(message) {
       if (!line) continue;
       const ev = JSON.parse(line);
       if (ev.type === "session") { sessionId = ev.session_id; try { sessionStorage.setItem("jarvis_sid", sessionId); } catch {} }
+      else if (ev.type === "memory") {
+        const d = el("details");
+        d.innerHTML = `<summary><span class="st ok">◆</span><span class="name">Memorie</span><span class="arg">${ev.items.length} amintiri relevante</span></summary><pre>${esc(ev.items.map(m => `#${m.id}  ${m.text}`).join("\n"))}</pre>`;
+        add(d);
+      }
+      else if (ev.type === "memory_saved") {
+        turn.append(el("div", "usage", `<span class="label">◆ Salvat în memorie #${ev.id}: ${esc(ev.text)}</span>`));
+      }
       else if (ev.type === "step") setWaiting(ev.step === 1 ? "Se gândește" : `Pasul ${String(ev.step).padStart(2, "0")}`);
       else if (ev.type === "thinking") { const d = el("details"); d.innerHTML = `<summary><span class="name">Raționament</span></summary><div class="thinking">${esc(ev.text)}</div>`; add(d); }
       else if (ev.type === "text") add(el("div", "note", esc(ev.text)));

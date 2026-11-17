@@ -26,7 +26,12 @@ How to answer:
 - Answer in the user's language. Cite URLs for facts you got from the web.
 - Write math in LaTeX: \\( ... \\) inline and \\[ ... \\] for displayed formulas.
 - For technical exercises: give the formula, the substituted values, the result, and a one-line interpretation for each part. Use a short list or table where it helps.
-- Don't paste the code you ran unless the user asks for it."""
+- Don't paste the code you ran unless the user asks for it.
+
+Memory:
+- Relevant memories may appear in <memories> before the user's message. Use them naturally; don't recite them.
+- When the user asks you to remember something, or shares a lasting fact about themselves, call remember.
+- When the user asks you to forget something, recall it to get the id, then call forget."""
 
 # Small models often end a turn with "I will now calculate..." and never call the tool.
 # If the answer ends with such a promise, we push the model once to actually do it.
@@ -37,6 +42,13 @@ PROMISE = re.compile(
 )
 NUDGE = ("You said you would do something but didn't call any tool. Do it now with the tools, "
          "then give the complete final answer with every part of the task. Don't describe plans.")
+
+# Explicit "remember this" commands must not depend on the model choosing to call `remember`.
+REMEMBER_CMD = re.compile(
+    r"\b(?:[țt]ine(?:-?ți)? minte|re[țt]ine|memoreaz[ăa]|remember(?: that)?|note that)\b"
+    r"(?:\s+(?:te rog|please|c[ăa]|that))*\s*[:,-]?\s*(.+)",
+    re.IGNORECASE | re.DOTALL,
+)
 
 # approval callback: (tool_call) -> True to allow
 Approver = Callable[[ToolCall], Awaitable[bool]]
@@ -63,13 +75,16 @@ class Agent:
         system: str = SYSTEM_PROMPT,
         max_steps: int = 15,
         approver: Approver = deny_all,
+        memory=None,            # MemoryStore | None
+        history: list[dict] | None = None,
     ):
         self.llm = llm
         self.tools = tools
         self.system = system
         self.max_steps = max_steps
         self.approver = approver
-        self.history: list[dict] = []
+        self.memory = memory
+        self.history: list[dict] = history or []
         self.usage = {"input_tokens": 0, "output_tokens": 0}
 
     async def _exec(self, call: ToolCall) -> dict:
@@ -85,8 +100,39 @@ class Agent:
             "ms": round((time.perf_counter() - t0) * 1000),
         }
 
+    async def _with_memories(self, user_message: str) -> tuple[str, list]:
+        """Auto-recall: put the most relevant memories next to the user's message.
+        (Not in the system prompt, so the cached prompt prefix stays stable.)"""
+        if not self.memory:
+            return user_message, []
+        hits = await asyncio.to_thread(self.memory.search, user_message, 5)
+        if not hits:
+            return user_message, []
+        notes = "\n".join(f"- #{m.id}: {m.text}" for m in hits)
+        return (f"<memories>\nThings you remember about the user (use only if relevant):\n{notes}\n</memories>\n\n"
+                f"{user_message}"), hits
+
+    async def _enforce_remember(self, user_message: str):
+        """If the user explicitly said "remember ..." and the model never called `remember`
+        during this run, save the fact ourselves."""
+        if not self.memory or self.tools.get("remember") is None:
+            return None
+        m = REMEMBER_CMD.search(user_message)
+        if not m or len(m.group(1).strip()) < 3:
+            return None
+        # did the model already call remember in this run? (everything after the last real user msg)
+        for h in reversed(self.history):
+            if h["role"] == "user" and not h["content"].startswith(NUDGE):
+                break
+            if h["role"] == "assistant" and any(c.name == "remember" for c in h["tool_calls"]):
+                return None
+        return await asyncio.to_thread(self.memory.add, m.group(1).strip().rstrip("."))
+
     async def run(self, user_message: str) -> AsyncIterator[Event]:
-        self.history.append({"role": "user", "content": user_message})
+        content, hits = await self._with_memories(user_message)
+        if hits:
+            yield Event("memory", {"items": [{"id": m.id, "text": m.text, "score": m.score} for m in hits]})
+        self.history.append({"role": "user", "content": content})
         specs = self.tools.specs()
         nudged = False
 
@@ -121,6 +167,9 @@ class Agent:
                 text = resp.text
                 if resp.stop == "max_tokens":
                     text += "\n\n[answer cut off: hit max_tokens]"
+                saved = await self._enforce_remember(user_message)
+                if saved:
+                    yield Event("memory_saved", {"id": saved.id, "text": saved.text})
                 yield Event("final", {"text": text, "usage": self.usage, "steps": step})
                 return
 
