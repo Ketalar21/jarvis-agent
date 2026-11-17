@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<style>
+  :root {
+    --ink: #101012;
+    --deep: #0b2a36;
+    --teal: #1d5566;
+    --fog: #3f8a93;
+    --white: #ffffff;
+    --w80: rgba(255,255,255,.8);
+    --w65: rgba(255,255,255,.65);
+    --w50: rgba(255,255,255,.5);
+    --w20: rgba(255,255,255,.2);
+    --w10: rgba(255,255,255,.1);
+    --glass: rgba(16,16,18,.42);
+    --accent: #eaa58e;   /* warm salmon */
+    --ok: #8fe3c7;
+    --err: #ff8a7a;
+    --sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--ink); color: var(--white);
+    font: 400 15px/1.55 var(--sans); overflow: hidden;
+    display: flex; flex-direction: column; height: 100dvh;
+  }
+
+  /* ---------- atmosphere: drifting fog, grain, scanlines ---------- */
+  .sky { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+    background: radial-gradient(120% 90% at 20% 0%, #164555 0%, var(--deep) 45%, var(--ink) 100%); }
+  .sky i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; mix-blend-mode: screen; }
+  .sky i:nth-child(1) { width: 60vw; height: 60vw; left: -10vw; top: -15vw; background: var(--fog); animation: drift1 38s ease-in-out infinite alternate; }
+  .sky i:nth-child(2) { width: 45vw; height: 45vw; right: -12vw; top: 20vh; background: #2c6f7c; animation: drift2 46s ease-in-out infinite alternate; }
+  .sky i:nth-child(3) { width: 40vw; height: 40vw; left: 25vw; bottom: -20vw; background: #3b2a6b; opacity: .35; animation: drift3 52s ease-in-out infinite alternate; }
+  @keyframes drift1 { to { transform: translate(18vw, 12vh) scale(1.15); } }
+  @keyframes drift2 { to { transform: translate(-22vw, -8vh) scale(.9); } }
+  @keyframes drift3 { to { transform: translate(-10vw, -18vh) scale(1.2); } }
+  .grain { position: fixed; inset: -50%; z-index: 1; pointer-events: none; opacity: .09;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain 1.2s steps(6) infinite; }
+  @keyframes grain { 0%{transform:translate(0,0)} 25%{transform:translate(-3%,2%)} 50%{transform:translate(2%,-3%)} 75%{transform:translate(-2%,-1%)} 100%{transform:translate(1%,3%)} }
+  .scan { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: .18;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,.35) 0 1px, transparent 1px 3px); }
+  @media (prefers-reduced-motion: reduce) { .sky i, .grain { animation: none; } }
+
+  /* ---------- chrome ---------- */
+  .label { font: 500 12px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--w65); }
+  header { position: relative; z-index: 2; display: flex; align-items: center; gap: 24px; padding: 22px clamp(16px, 4vw, 48px); }
+  .mark { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--ink);
+    display: grid; place-items: center; font: 500 18px var(--sans); flex: none; }
+  header .coords { display: flex; gap: 22px; }
+  header .spacer { flex: 1; }
+  .pill { border: 0; background: var(--white); color: var(--ink); border-radius: 999px; padding: 11px 20px;
+    font: 500 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: transform .2s, opacity .2s; }
+  .pill:hover { transform: translateY(-1px); }
+  .pill.ghost { background: transparent; color: var(--white); box-shadow: inset 0 0 0 1px var(--w20); }
+  .pill:disabled { opacity: .4; cursor: default; transform: none; }
+
+  main { position: relative; z-index: 2; flex: 1; overflow-y: auto; padding: 0 clamp(16px, 4vw, 48px) 24px; scrollbar-width: thin; scrollbar-color: var(--w20) transparent; }
+  .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+
+  /* hero (empty state) */
+  .hero { position: relative; padding: 9vh 0 4vh; }
+  .hero .rule { position: relative; height: 1px; background: var(--w20); margin: 26px 0 18px; }
+  .hero .rule::before, .hero .rule::after { content: ""; position: absolute; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--w50); }
+  .hero .rule::before { left: 0; } .hero .rule::after { right: 0; }
+  .hero .row { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .hero h2 { margin: 0; font-weight: 300; font-size: clamp(56px, 11vw, 150px); line-height: .9; letter-spacing: -.065em; color: var(--w80); }
+  .hero h2 b { font-weight: 400; color: var(--white); display: block; }
+  .cross { position: absolute; color: var(--w20); font: 300 18px var(--sans); user-select: none; }
+  .hints { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 34px; }
+  .hints button { background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    color: var(--w80); border: 1px solid var(--w10); border-radius: 999px; padding: 9px 16px; font: 400 13px var(--sans); cursor: pointer; transition: border-color .2s, color .2s; }
+  .hints button:hover { border-color: var(--w50); color: var(--white); }
+
+  /* conversation */
+  .msg.user { align-self: flex-end; max-width: min(78%, 620px); background: var(--white); color: var(--ink);
+    padding: 12px 18px; border-radius: 22px 22px 6px 22px; white-space: pre-wrap; font-size: 15px; }
+  .turn { display: flex; flex-direction: column; gap: 12px; }
+  .trace { position: relative; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+  .trace::before { content: ""; position: absolute; left: 3px; top: 6px; bottom: 6px; width: 1px; background: var(--w20); }
+  .trace::after { content: ""; position: absolute; left: 0; top: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--w50); }
+  .trace details { font: 400 12px/1.5 var(--mono); color: var(--w65); }
+  .trace summary { cursor: pointer; list-style: none; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .trace summary::-webkit-details-marker { display: none; }
+  .trace .name { color: var(--white); text-transform: uppercase; letter-spacing: .06em; }
+  .trace .st { width: 14px; display: inline-block; } .st.ok { color: var(--ok); } .st.err { color: var(--err); }
+  .trace .arg { color: var(--w50); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52ch; }
+  .trace .ms { margin-left: auto; color: var(--w50); }
+  .trace .note { font: 400 13px/1.5 var(--sans); color: var(--w65); }
+  pre { background: rgba(0,0,0,.35); border: 1px solid var(--w10); border-radius: 12px; padding: 12px 14px; margin: 8px 0 2px;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-word; font: 400 12px/1.5 var(--mono); color: var(--w80); }
+  .thinking { white-space: pre-wrap; font: italic 300 13px/1.55 var(--sans); color: var(--w65); padding: 6px 0 2px; }
+
+  .answer { background: var(--glass); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid var(--w10); border-radius: 20px; padding: 18px 22px; font-size: 16px; line-height: 1.6; color: var(--w80); }
+  .answer p { margin: 0 0 10px; } .answer p:last-child { margin: 0; }
+  .answer b { color: var(--white); font-weight: 500; }
+  .answer code { font: 400 13px var(--mono); background: var(--w10); padding: 1px 6px; border-radius: 6px; color: var(--white); }
+  .answer a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(234,165,142,.4); word-break: break-all; }
+  .answer a:hover { border-color: var(--accent); }
+  .answer .math { overflow-x: auto; overflow-y: hidden; padding: 6px 0; margin: 4px 0 10px; color: var(--white); }
+  .answer .katex { font-size: 1.08em; }
+  .answer table { border-collapse: collapse; margin: 6px 0 10px; }
+  .usage { display: flex; gap: 18px; }
+  .error { font: 400 12px var(--mono); color: var(--err); }
+
+  /* thinking dots */
+  .dots { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; }
+  .dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite ease-in-out; }
+  .dots span:nth-child(2) { animation-delay: .15s; } .dots span:nth-child(3) { animation-delay: .3s; }
+  .dots em { margin-left: 10px; font-style: normal; }
+  @keyframes pulse { 0%, 80%, 100% { opacity: .25; transform: scale(.75); } 40% { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .dots span { animation: none; opacity: .8; } }
+
+  /* composer */
+  form { position: relative; z-index: 2; padding: 14px clamp(16px, 4vw, 48px) 22px; }
+  form .row { max-width: 900px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-end;
+    background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--w10); border-radius: 28px; padding: 8px 8px 8px 20px; transition: border-color .2s; }
+  form .row:focus-within { border-color: var(--w50); }
+  textarea { flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--white);
+    font: 400 15px/1.5 var(--sans); padding: 9px 0; min-height: 40px; max-height: 200px; }
+  textarea::placeholder { color: var(--w50); }
+  form .foot { max-width: 900px; margin: 10px auto 0; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+  @media (max-width: 640px) {
+    header .coords { display: none; }
+    .msg.user { max-width: 92%; }
+    .trace .ms { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+<div class="scan" aria-hidden="true"></div>
+
+<header>
+  <div class="mark" aria-hidden="true">J</div>
+  <div class="coords">
+    <span class="label">Jarvis®</span>
+    <span class="label" id="meta">—</span>
+    <span class="label">44.4268° N · 26.1025° E</span>
+  </div>
+  <div class="spacer"></div>
+  <span class="label" id="clock"></span>
+  <button class="pill ghost" id="reset" type="button">Conversație nouă</button>
+</header>
+
+<main id="main"><div class="wrap" id="chat"></div></main>
+
+<form id="form">
+  <div class="row">
+    <textarea id="input" rows="1" placeholder="Scrie un task…" autofocus></textarea>
+    <button class="pill" id="send">Trimite</button>
+  </div>
+  <div class="foot"><span class="label">Enter trimite · Shift+Enter rând nou</span><span class="label" id="status">Gata</span></div>
+</form>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), main = $("main"), input = $("input"), send = $("send");
+let sessionId = null; try { sessionId = sessionStorage.getItem("jarvis_sid"); } catch {}
+
+fetch("/health").then(r => r.json()).then(h => $("meta").textContent = h.model || h.provider).catch(() => {});
+const tick = () => $("clock").textContent = new Date().toLocaleTimeString("ro-RO", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+tick(); setInterval(tick, 1000);
+
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function tex(src, display) {
+  if (!window.katex) return esc(display ? `\\[${src}\\]` : `\\(${src}\\)`);
+  try { return katex.renderToString(src, { displayMode: display, throwOnError: false, output: "html" }); }
+  catch { return esc(src); }
+}
+function md(text) {  // tiny, safe markdown + LaTeX: code blocks, $$ \[ \] \( \) $, inline code, bold, links
+  return text.split(/```/).map((b, i) => {
+    if (i % 2) return `<pre>${esc(b.replace(/^\w*\n/, ""))}</pre>`;
+    const math = [];   // pull math out first so markdown/escaping can't break it
+    const keep = (html) => `\u0000${math.push(html) - 1}\u0000`;
+    b = b.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a, c) => "\n\n" + keep(`<div class="math">${tex(a ?? c, true)}</div>`) + "\n\n")
+         .replace(/\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$/g, (_, a, c) => keep(tex(a ?? c, false)));
+    const html = b.split(/\n{2,}/).map(p => p.trim() && (/^\u0000\d+\u0000$/.test(p.trim()) ? p.trim() : `<p>${esc(p)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/(https?:\/\/[^\s<)\]]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+      .replace(/\n/g, "<br>")}</p>`)).join("");
+    return html.replace(/\u0000(\d+)\u0000/g, (_, n) => math[+n]);
+  }).join("");
+}
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const scroll = () => main.scrollTop = main.scrollHeight;
+const dots = (label) => el("div", "dots label", `<span></span><span></span><span></span><em>${esc(label)}</em>`);
+
+const HINTS = ["Caută internshipuri AI în București", "Calculează 2^100 cu Python", "Rezumă-mi pagina upb.ro"];
+function hero() {
+  chat.innerHTML = `
+    <section class="hero" id="hero">
+      <span class="cross" style="left:-4px;top:5vh">+</span><span class="cross" style="right:8%;top:2vh">+</span>
+      <div class="row"><span class="label">Agent local</span><span class="label">Tool use · Web · Python</span></div>
+      <div class="rule"></div>
+      <div class="row"><span class="label">Sesiune nouă</span><span class="label">Gata de lucru</span></div>
+      <h2 style="margin-top:4vh">Ce facem<b>azi?</b></h2>
+      <div class="hints">${HINTS.map(h => `<button type="button">${esc(h)}</button>`).join("")}</div>
+    </section>`;
+  chat.querySelectorAll(".hints button").forEach(b => b.onclick = () => { input.value = b.textContent; $("form").requestSubmit(); });
+}
+hero();
+
+async function run(message) {
+  $("hero")?.remove();
+  chat.append(el("div", "msg user", esc(message)));
+  const turn = el("div", "turn"), trace = el("div", "trace");
+  turn.append(trace); chat.append(turn);
+  let waiting = null;
+  const tools = {};
+  const setWaiting = (label) => { waiting?.remove(); waiting = label ? dots(label) : null; if (waiting) trace.append(waiting); $("status").textContent = label || "Gata"; scroll(); };
+  const add = (node) => waiting ? trace.insertBefore(node, waiting) : trace.append(node);
+  setWaiting("Se gândește");
+
+  const res = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, session_id: sessionId }) });
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const line = buf.slice(0, i).replace(/^data: /, ""); buf = buf.slice(i + 2);
+      if (!line) continue;
+      const ev = JSON.parse(line);
+      if (ev.type === "session") { sessionId = ev.session_id; try { sessionStorage.setItem("jarvis_sid", sessionId); } catch {} }
+      else if (ev.type === "step") setWaiting(ev.step === 1 ? "Se gândește" : `Pasul ${String(ev.step).padStart(2, "0")}`);
+      else if (ev.type === "thinking") { const d = el("details"); d.innerHTML = `<summary><span class="name">Raționament</span></summary><div class="thinking">${esc(ev.text)}</div>`; add(d); }
+      else if (ev.type === "text") add(el("div", "note", esc(ev.text)));
+      else if (ev.type === "tool_call") {
+        const d = el("details");
+        d.innerHTML = `<summary><span class="st">◌</span><span class="name">${esc(ev.name)}</span><span class="arg">${esc(JSON.stringify(ev.input))}</span></summary><pre>${esc(JSON.stringify(ev.input, null, 2))}</pre>`;
+        add(d); tools[ev.id] = d; setWaiting("Rulează tool-uri");
+      }
+      else if (ev.type === "tool_result") {
+        const d = tools[ev.id]; if (!d) continue;
+        const st = d.querySelector(".st"); st.className = "st " + (ev.is_error ? "err" : "ok"); st.textContent = ev.is_error ? "✕" : "✓";
+        d.querySelector("summary").append(el("span", "ms", `${ev.ms ?? "?"} ms`));
+        d.append(el("pre", null, esc(ev.preview)));
+        setWaiting("Se gândește");
+      }
+      else if (ev.type === "error") { setWaiting(null); turn.append(el("div", "error", esc(ev.message))); }
+      else if (ev.type === "final") {
+        setWaiting(null);
+        if (!trace.children.length) trace.remove();
+        turn.append(el("div", "answer", md(ev.text)));
+        if (ev.usage) turn.append(el("div", "usage", `<span class="label">${ev.usage.input_tokens} in / ${ev.usage.output_tokens} out</span>${ev.steps ? `<span class="label">${ev.steps} pași</span>` : ""}`));
+      }
+      scroll();
+    }
+  }
+  setWaiting(null);
+}
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = input.value.trim(); if (!msg || send.disabled) return;
+  input.value = ""; input.style.height = "";
+  send.disabled = true;
+  try { await run(msg); } catch (err) { chat.append(el("div", "error", esc(err.message))); $("status").textContent = "Eroare"; }
+  finally { send.disabled = false; input.focus(); }
+});
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; });
+$("reset").addEventListener("click", async () => {
+  if (sessionId) await fetch(`/sessions/${sessionId}`, { method: "DELETE" }).catch(() => {});
+  sessionId = null; try { sessionStorage.removeItem("jarvis_sid"); } catch {}
+  hero();
+});
+</script>
+</body>
+</html>
