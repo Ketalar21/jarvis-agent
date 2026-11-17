@@ -112,6 +112,14 @@ class Agent:
         return (f"<memories>\nThings you remember about the user (use only if relevant):\n{notes}\n</memories>\n\n"
                 f"{user_message}"), hits
 
+    def _last_text_this_run(self) -> str:
+        for h in reversed(self.history):
+            if h["role"] == "user" and not h["content"].startswith(NUDGE):
+                return ""
+            if h["role"] == "assistant" and (h.get("text") or "").strip():
+                return h["text"]
+        return ""
+
     async def _enforce_remember(self, user_message: str):
         """If the user explicitly said "remember ..." and the model never called `remember`
         during this run, save the fact ourselves."""
@@ -165,6 +173,10 @@ class Agent:
                 continue
             if not resp.tool_calls:
                 text = resp.text
+                if not text.strip():
+                    # Measured in evals: after a nudge, small models often return an empty message.
+                    # Never return nothing: fall back to the last non-empty thing the model said this run.
+                    text = self._last_text_this_run() or "(the model returned an empty answer)"
                 if resp.stop == "max_tokens":
                     text += "\n\n[answer cut off: hit max_tokens]"
                 saved = await self._enforce_remember(user_message)

@@ -15,7 +15,7 @@ Every step is streamed as an event, so the CLI and the web UI can show what the 
 | 5 | Deep Research (parallel sub-agents, citations) | |
 | 6 | Pulse (daily brief) | |
 | 7 | Permissions, approvals, audit log | partly (DANGEROUS tools need approval) |
-| 8 | Eval suite + tracing | |
+| 8 | Eval suite (25 tasks, graders, reports, model compare) | **done**: qwen2.5:7b = 56% |
 
 ## Architecture
 ```
@@ -52,3 +52,13 @@ copy .env.example .env        # then put your key / pick the provider
 - `python_exec` runs in a separate process inside `./workspace`, **not a real sandbox yet** (stage 4 moves it to a throwaway container).
 - Secrets live in `.env`, which is git-ignored.
 - The API binds to 127.0.0.1; reach it from other devices through Tailscale, not by opening ports.
+
+## Evals
+```bash
+.venv/Scripts/python -m evals.run                                  # model from .env
+.venv/Scripts/python -m evals.run --provider ollama --model qwen2.5:14b --repeat 3
+.venv/Scripts/python -m evals.run --compare evals/results/A.json evals/results/B.json
+```
+25 tasks in 6 categories (math, info theory, electronics, web, memory, discipline), every expected value
+computed independently. Graders are deterministic (numbers in any format, text, tools used, memory saved, language).
+Reports go to `evals/results/` (JSON + Markdown).

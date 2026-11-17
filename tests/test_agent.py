@@ -88,6 +88,15 @@ async def test_unkept_promise_gets_one_nudge():
     assert sum(1 for m in agent.history if m["role"] == "user") == 2  # original + one nudge
 
 
+async def test_empty_answer_after_nudge_falls_back_to_earlier_text():
+    llm = FakeLLM([
+        LLMResponse(text="Formula e log10(30!)+1. Voi calcula valoarea.", tool_calls=[], stop="end"),
+        LLMResponse(text="", tool_calls=[], stop="end"),  # what qwen2.5:7b actually does after a nudge
+    ])
+    events = await collect(Agent(llm, ToolRegistry([ADD])), "x")
+    assert events[-1].data["text"].startswith("Formula e log10")
+
+
 async def test_normal_answer_is_not_nudged():
     agent = Agent(FakeLLM([LLMResponse(text="Entropia este 1.75 biți.", tool_calls=[], stop="end")]), ToolRegistry([ADD]))
     events = await collect(agent, "x")
