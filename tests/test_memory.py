@@ -1,3 +1,5 @@
+import pytest
+
 from jarvis.agent import Agent
 from jarvis.llm.base import LLMResponse, ToolCall
 from jarvis.llm.fake import FakeLLM
@@ -65,9 +67,24 @@ def test_history_roundtrip():
 async def test_explicit_remember_is_enforced_when_model_ignores_it():
     s = store()
     agent = Agent(FakeLLM([LLMResponse(text="Ok!", tool_calls=[], stop="end")]), ToolRegistry(memory_tools(s)), memory=s)
-    events = [e async for e in agent.run("Tine minte te rog: am o placa video GTX 1660.")]
+    events = [e async for e in agent.run("  Tine minte te rog: am o placa video GTX 1660.")]
     assert [m.text for m in s.all()] == ["am o placa video GTX 1660"]
     assert any(e.type == "memory_saved" for e in events)
+
+
+@pytest.mark.parametrize("message", [
+    "Do you remember what I told you?",
+    "Remember what I told you?  ",
+    "The instructions say to remember the access code.",
+    "  Ține minte ce ți-am zis?",
+])
+async def test_remember_fallback_ignores_questions_and_mentions(message):
+    s = store()
+    llm = FakeLLM([LLMResponse(text="Ok!", tool_calls=[], stop="end")])
+    agent = Agent(llm, ToolRegistry(memory_tools(s)), memory=s)
+    events = [event async for event in agent.run(message)]
+    assert not s.all()
+    assert not any(event.type == "memory_saved" for event in events)
 
 
 async def test_no_double_save_when_model_remembers_itself():

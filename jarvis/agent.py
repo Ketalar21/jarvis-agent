@@ -125,7 +125,10 @@ class Agent:
         during this run, save the fact ourselves."""
         if not self.memory or self.tools.get("remember") is None:
             return None
-        m = REMEMBER_CMD.search(user_message)
+        message = user_message.strip()
+        if message.endswith("?"):
+            return None
+        m = REMEMBER_CMD.match(message)
         if not m or len(m.group(1).strip()) < 3:
             return None
         # did the model already call remember in this run? (everything after the last real user msg)
